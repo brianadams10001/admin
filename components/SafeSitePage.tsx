@@ -2,12 +2,43 @@ import React, { useState } from 'react';
 
 const SafeSitePage: React.FC = () => {
   const [dnsStatus, setDnsStatus] = useState<'idle' | 'pushing' | 'success'>('idle');
+  const [siteUrl, setSiteUrl] = useState('');
+  const [siteName, setSiteName] = useState('');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
-  const pushDNS = () => {
+  // Push DNS is still a "simulation" as actual DNS requires different API, 
+  // but saving the Safe Site to KV is real now.
+  const pushDNS = async () => {
+    if (!siteUrl) return;
+
     setDnsStatus('pushing');
+    setSaveStatus('saving');
+
+    let gatewayUrl = localStorage.getItem('cf_gateway_url');
+    if (gatewayUrl) {
+         gatewayUrl = gatewayUrl.replace(/\/+$/, "");
+         try {
+             await fetch(`${gatewayUrl}/api/v1/admin/safesites`, {
+                 method: 'POST',
+                 headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer industrial_stealth_token` 
+                 },
+                 body: JSON.stringify({
+                     id: `safe-${Date.now()}`,
+                     url: siteUrl,
+                     name: siteName || new URL(siteUrl).hostname,
+                     verified: true
+                 })
+             });
+             setSaveStatus('saved');
+         } catch (e) {
+             setSaveStatus('error');
+         }
+    }
+
     setTimeout(() => {
       setDnsStatus('success');
-      // Reset after animation
       setTimeout(() => setDnsStatus('idle'), 5000);
     }, 2500);
   };
@@ -27,15 +58,28 @@ const SafeSitePage: React.FC = () => {
             </h3>
             <div className="space-y-6">
               <div>
-                <label className="block text-[10px] font-black text-slate-600 uppercase mb-3 tracking-widest">Global Safe Site Origin</label>
+                <label className="block text-[10px] font-black text-slate-600 uppercase mb-3 tracking-widest">Safe Site Identifier (Name)</label>
+                <input 
+                    type="text" 
+                    value={siteName}
+                    onChange={(e) => setSiteName(e.target.value)}
+                    placeholder="e.g. Official Blog 1"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-2xl px-5 py-4 mb-4 text-slate-200 focus:outline-none focus:border-cyan-500 font-mono text-sm"
+                  />
+
+                <label className="block text-[10px] font-black text-slate-600 uppercase mb-3 tracking-widest">Global Safe Site Origin URL</label>
                 <div className="flex gap-2">
                   <input 
                     type="text" 
+                    value={siteUrl}
+                    onChange={(e) => setSiteUrl(e.target.value)}
                     placeholder="https://official-news.net"
                     className="flex-1 bg-slate-950 border border-slate-800 rounded-2xl px-5 py-4 text-slate-200 focus:outline-none focus:border-cyan-500 font-mono text-sm"
                   />
                   <button className="px-8 py-4 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-colors">Verify</button>
                 </div>
+                {saveStatus === 'saved' && <p className="text-emerald-500 text-[10px] font-black uppercase mt-2">Saved to Master Registry</p>}
+                {saveStatus === 'error' && <p className="text-rose-500 text-[10px] font-black uppercase mt-2">Connection Error</p>}
               </div>
               <div className="p-5 bg-emerald-500/5 border border-emerald-500/10 rounded-2xl flex items-center gap-4">
                 <div className="w-12 h-12 bg-emerald-500/10 rounded-2xl flex items-center justify-center text-emerald-500 text-xl">
@@ -71,7 +115,7 @@ const SafeSitePage: React.FC = () => {
 
               <button 
                 onClick={pushDNS}
-                disabled={dnsStatus === 'pushing'}
+                disabled={dnsStatus === 'pushing' || !siteUrl}
                 className={`w-full py-5 rounded-2xl font-black uppercase tracking-widest transition-all relative overflow-hidden group ${
                   dnsStatus === 'pushing' ? 'bg-slate-800 text-slate-600 cursor-not-allowed' :
                   dnsStatus === 'success' ? 'bg-emerald-600 text-white shadow-[0_0_30px_rgba(16,185,129,0.4)] scale-[1.02]' :

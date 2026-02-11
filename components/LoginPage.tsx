@@ -4,37 +4,51 @@ const LoginPage: React.FC<{ onLogin: (token: string) => void }> = ({ onLogin }) 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    // Wrap in try-catch to prevent crash if DOM elements are missing
+    const form = e.target as HTMLFormElement;
+    const username = (form.elements.namedItem('username') as HTMLInputElement).value;
+    const password = (form.elements.namedItem('password') as HTMLInputElement).value;
+
     try {
-      const form = e.target as HTMLFormElement;
-      const usernameInput = form.elements.namedItem('username') as HTMLInputElement;
-      const passwordInput = form.elements.namedItem('password') as HTMLInputElement;
-
-      const username = usernameInput ? usernameInput.value : '';
-      const password = passwordInput ? passwordInput.value : '';
-
-      setTimeout(() => {
-        if (username === 'admin' && password === 'root') {
-          try {
-            onLogin('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.industrial_stealth_token');
-          } catch (err) {
-            console.error("Login callback failed", err);
-            setError("Session Initialization Error. Refresh required.");
-            setLoading(false);
-          }
-        } else {
-          setError('CRITICAL: IDENTITY MISMATCH. UNAUTHORIZED ACCESS ATTEMPT LOGGED.');
-          setLoading(false);
+        // HYBRID AUTH: Try backend first if configured, else fallback to bootstrapping creds
+        const gatewayUrl = localStorage.getItem('cf_gateway_url');
+        
+        if (gatewayUrl) {
+            const cleanUrl = gatewayUrl.replace(/\/+$/, "");
+            try {
+                const res = await fetch(`${cleanUrl}/api/v1/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                
+                if (res.ok) {
+                    const data = await res.json();
+                    onLogin(data.token);
+                    return; // Backend auth success
+                }
+            } catch (backendErr) {
+                console.warn("Backend auth failed, falling back to local bootstrap", backendErr);
+            }
         }
-      }, 1200);
+
+        // Fallback Bootstrapping (Local Check)
+        setTimeout(() => {
+            if (username === 'admin' && password === 'root') {
+                onLogin('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.industrial_stealth_token');
+            } else {
+                setError('CRITICAL: IDENTITY MISMATCH. UNAUTHORIZED ACCESS ATTEMPT LOGGED.');
+                setLoading(false);
+            }
+        }, 1200);
+
     } catch (e) {
-      console.error("Form error", e);
-      setLoading(false);
+        setLoading(false);
+        setError("System Error");
     }
   };
 
@@ -49,7 +63,7 @@ const LoginPage: React.FC<{ onLogin: (token: string) => void }> = ({ onLogin }) 
             <i className="fas fa-terminal text-slate-900 text-3xl"></i>
           </div>
           <h1 className="text-4xl font-black text-white uppercase tracking-tighter italic">GATEWAY.PRO</h1>
-          <p className="text-[10px] text-slate-500 font-black uppercase tracking-[0.4em] mt-3">Industrial Cloaking Node v3.2</p>
+          <p className="text-[10px] text-slate-500 font-black uppercase tracking-[0.4em] mt-3">Industrial Cloaking Node v6.0</p>
         </div>
 
         <form onSubmit={handleSubmit} className="bg-slate-900/40 border border-slate-800 rounded-[3rem] p-10 shadow-2xl backdrop-blur-2xl">

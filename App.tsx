@@ -14,13 +14,10 @@ const App: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   useEffect(() => {
-    // 1. Hide the static loading screen now that React has mounted
+    // Double check to ensure loader is hidden
     const loader = document.getElementById('root-loading');
-    if (loader) {
-      loader.style.display = 'none';
-    }
+    if (loader) loader.style.display = 'none';
 
-    // 2. Check Auth
     const token = localStorage.getItem('stealth_auth_token');
     if (token === 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.industrial_stealth_token') {
       setIsAuthenticated(true);
